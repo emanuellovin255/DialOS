@@ -28,6 +28,8 @@ import {
   totalsInRange,
 } from "../lib/stats";
 import StatsTable from "./StatsTable";
+import ConversionRings from "./ConversionRings";
+import FunnelBars from "./FunnelBars";
 
 const PERIODS: { id: Period; label: string }[] = [
   { id: "day", label: "Zi" },
@@ -187,6 +189,16 @@ export default function Reports({ data }: { data: AppData }) {
 
           {/* Comparație cu perioada anterioară */}
           <ComparisonCard cmp={cmp} period={period} />
+
+          {/* Inele de conversie */}
+          <ConversionRings
+            stats={stats}
+            conversion={cmp.conversion}
+            bottleneckId={bottleneck?.kpiId}
+          />
+
+          {/* Funnel vizual */}
+          <FunnelBars stats={stats} bottleneckId={bottleneck?.kpiId} />
 
           {/* Insight bottleneck */}
           {bottleneck && bottleneckKpi && (
