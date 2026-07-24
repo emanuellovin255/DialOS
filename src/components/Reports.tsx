@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { endOfISOWeek, format } from "date-fns";
+import { format } from "date-fns";
 import { ro } from "date-fns/locale";
 import type { AppData } from "../types";
 import type { Period } from "../lib/dates";
@@ -8,6 +8,7 @@ import {
   dateKey,
   dayLabel,
   daysOfWeek,
+  endWeek,
   monthsInQuarter,
   periodLabel,
   periodRange,
@@ -18,6 +19,7 @@ import {
 import {
   activeDaysInRange,
   comparePeriods,
+  earliestEntryKey,
   findBottleneck,
   formatDeltaPp,
   formatPct,
@@ -60,6 +62,11 @@ export default function Reports({ data }: { data: AppData }) {
   const nextDisabled = dateKey(nextStart) > todayKey();
   const isCurrentPeriod = dateKey(periodRange(period, new Date()).start) === dateKey(start);
 
+  // Nu lăsăm navigarea în trecut înainte de primul istoric (nu există date acolo).
+  const earliestKey = earliestEntryKey(data);
+  const prevEnd = periodRange(period, shiftAnchor(period, anchor, -1)).end;
+  const prevDisabled = earliestKey === null || dateKey(prevEnd) < earliestKey;
+
   function jump(p: Period, d: Date) {
     setPeriod(p);
     setAnchor(d);
@@ -89,7 +96,7 @@ export default function Reports({ data }: { data: AppData }) {
     // Tăiem fiecare săptămână la limita lunii, ca suma rândurilor să dea exact totalul lunii.
     rows = weeksInMonth(anchor)
       .map((w) => {
-        const clipped = clampRange(w, endOfISOWeek(w), start, end);
+        const clipped = clampRange(w, endWeek(w), start, end);
         if (!clipped) return null;
         const { start: cs, end: ce } = clipped;
         return {
@@ -142,8 +149,9 @@ export default function Reports({ data }: { data: AppData }) {
       <div className="flex items-center justify-between gap-2">
         <button
           onClick={() => setAnchor(shiftAnchor(period, anchor, -1))}
+          disabled={prevDisabled}
           aria-label="Perioada anterioară"
-          className="h-10 w-10 shrink-0 rounded-xl bg-gray-100 text-lg font-bold text-gray-700 active:scale-95 dark:bg-gray-800 dark:text-gray-200"
+          className="h-10 w-10 shrink-0 rounded-xl bg-gray-100 text-lg font-bold text-gray-700 active:scale-95 disabled:opacity-40 dark:bg-gray-800 dark:text-gray-200"
         >
           ‹
         </button>

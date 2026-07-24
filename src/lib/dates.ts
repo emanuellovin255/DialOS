@@ -5,17 +5,30 @@ import {
   addWeeks,
   eachDayOfInterval,
   eachMonthOfInterval,
-  endOfISOWeek,
   endOfMonth,
   endOfQuarter,
+  endOfWeek,
   format,
-  startOfISOWeek,
   startOfMonth,
   startOfQuarter,
+  startOfWeek,
 } from "date-fns";
 import { ro } from "date-fns/locale";
 
 export type Period = "day" | "week" | "month" | "quarter";
+
+/** Săptămâna începe duminica. */
+const WEEK_OPTS = { weekStartsOn: 0 } as const;
+
+/** Începutul săptămânii (duminică). */
+export function startWeek(d: Date): Date {
+  return startOfWeek(d, WEEK_OPTS);
+}
+
+/** Sfârșitul săptămânii (sâmbătă). */
+export function endWeek(d: Date): Date {
+  return endOfWeek(d, WEEK_OPTS);
+}
 
 /** Cheia de zi folosită în entries: "2026-07-24" (sortabilă ca text). */
 export function dateKey(d: Date): string {
@@ -31,7 +44,7 @@ export function periodRange(period: Period, anchor: Date): { start: Date; end: D
     case "day":
       return { start: anchor, end: anchor };
     case "week":
-      return { start: startOfISOWeek(anchor), end: endOfISOWeek(anchor) };
+      return { start: startWeek(anchor), end: endWeek(anchor) };
     case "month":
       return { start: startOfMonth(anchor), end: endOfMonth(anchor) };
     case "quarter":
@@ -71,14 +84,14 @@ export function dayLabel(d: Date): string {
 }
 
 export function daysOfWeek(anchor: Date): Date[] {
-  return eachDayOfInterval({ start: startOfISOWeek(anchor), end: endOfISOWeek(anchor) });
+  return eachDayOfInterval({ start: startWeek(anchor), end: endWeek(anchor) });
 }
 
 /** Săptămânile ISO care ating luna (returnează startul fiecărei săptămâni). */
 export function weeksInMonth(anchor: Date): Date[] {
   const weeks: Date[] = [];
   const end = endOfMonth(anchor);
-  for (let w = startOfISOWeek(startOfMonth(anchor)); w <= end; w = addWeeks(w, 1)) {
+  for (let w = startWeek(startOfMonth(anchor)); w <= end; w = addWeeks(w, 1)) {
     weeks.push(w);
   }
   return weeks;

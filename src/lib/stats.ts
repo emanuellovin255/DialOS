@@ -39,6 +39,12 @@ export function hasActivity(totals: Record<string, number>): boolean {
   return Object.values(totals).some((v) => v > 0);
 }
 
+/** Cea mai veche zi cu date (cheie sortabilă) sau null dacă nu există istoric. */
+export function earliestEntryKey(data: AppData): string | null {
+  const keys = Object.keys(data.entries);
+  return keys.length > 0 ? keys.reduce((a, b) => (a < b ? a : b)) : null;
+}
+
 export function funnelStats(data: AppData, totals: Record<string, number>): KpiStat[] {
   const firstTotal = data.kpis.length > 0 ? (totals[data.kpis[0].id] ?? 0) : 0;
   return data.kpis.map((kpi, i) => {

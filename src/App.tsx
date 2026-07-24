@@ -28,22 +28,30 @@ export default function App() {
         {tab === "reports" && <Reports data={data} />}
         {tab === "settings" && <Settings data={data} setData={setData} />}
       </main>
-      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-gray-200 bg-white/90 backdrop-blur dark:border-gray-800 dark:bg-gray-900/90">
-        <div className="mx-auto flex max-w-lg pb-[env(safe-area-inset-bottom)]">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`flex flex-1 flex-col items-center gap-0.5 py-2.5 text-xs font-medium transition-colors ${
-                tab === t.id
-                  ? "text-indigo-600 dark:text-indigo-400"
-                  : "text-gray-500 dark:text-gray-400"
-              }`}
-            >
-              <span className="text-xl leading-none">{t.icon}</span>
-              {t.label}
-            </button>
-          ))}
+      <nav className="fixed inset-x-0 bottom-0 z-10 pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto max-w-lg px-4 pb-3 pt-1">
+          <div className="flex items-center gap-1 rounded-2xl border border-gray-200/70 bg-white/80 p-1.5 shadow-lg shadow-gray-900/5 backdrop-blur-xl dark:border-gray-700/50 dark:bg-gray-900/80 dark:shadow-black/30">
+            {TABS.map((t) => {
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setTab(t.id)}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-xs font-semibold transition-all duration-200 active:scale-95 ${
+                    active
+                      ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                      : "text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
+                  }`}
+                >
+                  <span className={`text-xl leading-none transition-transform ${active ? "scale-110" : ""}`}>
+                    {t.icon}
+                  </span>
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </nav>
     </div>
