@@ -4,6 +4,7 @@ import { ro } from "date-fns/locale";
 import type { AppData } from "../types";
 import type { Period } from "../lib/dates";
 import {
+  clampRange,
   dateKey,
   dayLabel,
   daysOfWeek,
@@ -14,7 +15,16 @@ import {
   todayKey,
   weeksInMonth,
 } from "../lib/dates";
-import { activeDaysInRange, funnelStats, hasActivity, totalsInRange } from "../lib/stats";
+import {
+  activeDaysInRange,
+  comparePeriods,
+  findBottleneck,
+  formatDeltaPp,
+  formatPct,
+  funnelStats,
+  hasActivity,
+  totalsInRange,
+} from "../lib/stats";
 import StatsTable from "./StatsTable";
 
 const PERIODS: { id: Period; label: string }[] = [
@@ -40,6 +50,11 @@ export default function Reports({ data }: { data: AppData }) {
   const totals = totalsInRange(data, start, end);
   const stats = funnelStats(data, totals);
   const activeDays = activeDaysInRange(data, start, end);
+  const bottleneck = findBottleneck(stats);
+  const cmp = comparePeriods(data, period, anchor);
+  const bottleneckKpi = bottleneck
+    ? data.kpis.find((k) => k.id === bottleneck.kpiId)
+    : undefined;
 
   const nextStart = periodRange(period, shiftAnchor(period, anchor, 1)).start;
   const nextDisabled = dateKey(nextStart) > todayKey();
@@ -71,16 +86,21 @@ export default function Reports({ data }: { data: AppData }) {
       }));
   } else if (period === "month") {
     breakdownTitle = "Săptămânile lunii (separat)";
-    rows = weeksInMonth(anchor).map((w) => {
-      const we = endOfISOWeek(w);
-      return {
-        key: dateKey(w),
-        label: `${format(w, "d MMM", { locale: ro })} – ${format(we, "d MMM", { locale: ro })}`,
-        summary: valuesSummary(w, we),
-        active: hasActivity(totalsInRange(data, w, we)),
-        onClick: () => jump("week", w),
-      };
-    });
+    // Tăiem fiecare săptămână la limita lunii, ca suma rândurilor să dea exact totalul lunii.
+    rows = weeksInMonth(anchor)
+      .map((w) => {
+        const clipped = clampRange(w, endOfISOWeek(w), start, end);
+        if (!clipped) return null;
+        const { start: cs, end: ce } = clipped;
+        return {
+          key: dateKey(w),
+          label: `${format(cs, "d MMM", { locale: ro })} – ${format(ce, "d MMM", { locale: ro })}`,
+          summary: valuesSummary(cs, ce),
+          active: hasActivity(totalsInRange(data, cs, ce)),
+          onClick: () => jump("week", w),
+        };
+      })
+      .filter((r): r is Row => r !== null);
   } else if (period === "quarter") {
     breakdownTitle = "Lunile trimestrului";
     rows = monthsInQuarter(anchor).map((m) => {
@@ -156,7 +176,24 @@ export default function Reports({ data }: { data: AppData }) {
               Zile de activitate: <span className="font-semibold">{activeDays}</span>
             </p>
           )}
-          <StatsTable stats={stats} />
+
+          {/* Comparație cu perioada anterioară */}
+          <ComparisonCard cmp={cmp} period={period} />
+
+          {/* Insight bottleneck */}
+          {bottleneck && bottleneckKpi && (
+            <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/30 dark:text-red-300">
+              ⬇ Cel mai mare drop: la <span className="font-semibold">{bottleneckKpi.name}</span> (−
+              {bottleneck.dropPct.toLocaleString("ro-RO", { maximumFractionDigits: 0 })}% față de
+              pasul anterior)
+            </p>
+          )}
+
+          <StatsTable
+            stats={stats}
+            activeDays={period === "day" ? undefined : activeDays}
+            bottleneckId={bottleneck?.kpiId}
+          />
         </>
       ) : (
         <p className="rounded-2xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500 dark:border-gray-700">
@@ -191,6 +228,74 @@ export default function Reports({ data }: { data: AppData }) {
           </p>
         </section>
       )}
+    </div>
+  );
+}
+
+const PREV_LABEL: Record<Period, string> = {
+  day: "ziua anterioară",
+  week: "săptămâna anterioară",
+  month: "luna anterioară",
+  quarter: "trimestrul anterior",
+};
+
+function ComparisonCard({
+  cmp,
+  period,
+}: {
+  cmp: ReturnType<typeof comparePeriods>;
+  period: Period;
+}) {
+  if (!cmp.prevHasActivity) {
+    return (
+      <p className="rounded-xl border border-dashed border-gray-200 px-3 py-2 text-xs text-gray-400 dark:border-gray-800 dark:text-gray-500">
+        Fără date pentru {PREV_LABEL[period]} — nimic de comparat încă.
+      </p>
+    );
+  }
+
+  const volDelta = cmp.volume - cmp.volumePrev;
+  const volSign = volDelta > 0 ? "+" : volDelta < 0 ? "−" : "±";
+  const convDelta =
+    cmp.conversion !== null && cmp.conversionPrev !== null
+      ? cmp.conversion - cmp.conversionPrev
+      : null;
+
+  function tone(up: boolean | null) {
+    if (up === null) return "text-gray-500 dark:text-gray-400";
+    return up
+      ? "text-green-600 dark:text-green-400"
+      : "text-red-600 dark:text-red-400";
+  }
+
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <div className="rounded-xl border border-gray-200 bg-white px-3 py-2 dark:border-gray-800 dark:bg-gray-900">
+        <p className="text-xs text-gray-500 dark:text-gray-400">Volum (primul KPI)</p>
+        <p className="text-lg font-bold tabular-nums">{cmp.volume}</p>
+        <p className={`text-xs font-medium tabular-nums ${tone(volDelta === 0 ? null : volDelta > 0)}`}>
+          {volDelta > 0 ? "▲" : volDelta < 0 ? "▼" : "±"} {volSign}
+          {Math.abs(volDelta)} vs {PREV_LABEL[period]}
+        </p>
+      </div>
+      <div className="rounded-xl border border-gray-200 bg-white px-3 py-2 dark:border-gray-800 dark:bg-gray-900">
+        <p className="text-xs text-gray-500 dark:text-gray-400">Conversie totală</p>
+        <p className="text-lg font-bold tabular-nums">{formatPct(cmp.conversion)}</p>
+        <p
+          className={`text-xs font-medium tabular-nums ${tone(
+            convDelta === null || convDelta === 0 ? null : convDelta > 0
+          )}`}
+        >
+          {convDelta === null ? (
+            "–"
+          ) : (
+            <>
+              {convDelta > 0 ? "▲" : convDelta < 0 ? "▼" : "±"}{" "}
+              {formatDeltaPp(cmp.conversion, cmp.conversionPrev)}
+            </>
+          )}
+        </p>
+      </div>
     </div>
   );
 }

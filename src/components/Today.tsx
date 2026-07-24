@@ -4,7 +4,7 @@ import { format } from "date-fns";
 import { ro } from "date-fns/locale";
 import type { AppData } from "../types";
 import { todayKey } from "../lib/dates";
-import { funnelStats, hasActivity, totalsInRange } from "../lib/stats";
+import { findBottleneck, funnelStats, hasActivity, totalsInRange } from "../lib/stats";
 import KpiCounter from "./KpiCounter";
 import StatsTable from "./StatsTable";
 
@@ -28,6 +28,7 @@ export default function Today({ data, setData }: Props) {
   const now = new Date();
   const totals = totalsInRange(data, now, now);
   const stats = funnelStats(data, totals);
+  const bottleneck = findBottleneck(stats);
 
   function setValue(kpiId: string, value: number) {
     setData((d) => ({
@@ -88,7 +89,7 @@ export default function Today({ data, setData }: Props) {
           </h2>
           {hasActivity(totals) ? (
             <>
-              <StatsTable stats={stats} />
+              <StatsTable stats={stats} bottleneckId={bottleneck?.kpiId} />
               <p className="mt-2 px-1 text-xs text-gray-400 dark:text-gray-500">
                 „% pas ant." = conversia față de pasul anterior din funnel · „% din primul" = față
                 de primul KPI

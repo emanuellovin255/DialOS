@@ -1,5 +1,6 @@
 import type { AppData, Kpi } from "../types";
-import { dateKey } from "./dates";
+import type { Period } from "./dates";
+import { dateKey, periodRange, shiftAnchor } from "./dates";
 
 export interface KpiStat {
   kpi: Kpi;
@@ -55,4 +56,77 @@ export function funnelStats(data: AppData, totals: Record<string, number>): KpiS
 export function formatPct(p: number | null): string {
   if (p === null) return "–";
   return `${p.toLocaleString("ro-RO", { maximumFractionDigits: 1 })}%`;
+}
+
+/** Media pe zi activă a unui KPI (0 dacă nu-s zile active). */
+export function averagePerDay(total: number, activeDays: number): number {
+  return activeDays > 0 ? total / activeDays : 0;
+}
+
+/** Pasul din funnel cu cea mai mare scădere față de pasul anterior. */
+export interface Bottleneck {
+  kpiId: string;
+  /** Cât la sută s-au pierdut la acest pas (100 − pctOfPrev). */
+  dropPct: number;
+}
+
+export function findBottleneck(stats: KpiStat[]): Bottleneck | null {
+  let worst: Bottleneck | null = null;
+  for (const s of stats) {
+    if (s.pctOfPrev === null) continue;
+    const drop = 100 - s.pctOfPrev;
+    if (drop <= 0) continue;
+    if (worst === null || drop > worst.dropPct) {
+      worst = { kpiId: s.kpi.id, dropPct: drop };
+    }
+  }
+  return worst;
+}
+
+/** Conversia totală a unei perioade = ultimul KPI / primul KPI (%). */
+export function overallConversion(
+  data: AppData,
+  totals: Record<string, number>
+): number | null {
+  if (data.kpis.length < 2) return null;
+  const first = totals[data.kpis[0].id] ?? 0;
+  const last = totals[data.kpis[data.kpis.length - 1].id] ?? 0;
+  if (first === 0) return null;
+  return (last / first) * 100;
+}
+
+export interface PeriodComparison {
+  volume: number; // volum primul KPI, perioada curentă
+  volumePrev: number;
+  conversion: number | null;
+  conversionPrev: number | null;
+  prevHasActivity: boolean;
+}
+
+export function comparePeriods(
+  data: AppData,
+  period: Period,
+  anchor: Date
+): PeriodComparison {
+  const cur = periodRange(period, anchor);
+  const prevAnchor = shiftAnchor(period, anchor, -1);
+  const prev = periodRange(period, prevAnchor);
+  const curTotals = totalsInRange(data, cur.start, cur.end);
+  const prevTotals = totalsInRange(data, prev.start, prev.end);
+  const firstId = data.kpis[0]?.id;
+  return {
+    volume: firstId ? (curTotals[firstId] ?? 0) : 0,
+    volumePrev: firstId ? (prevTotals[firstId] ?? 0) : 0,
+    conversion: overallConversion(data, curTotals),
+    conversionPrev: overallConversion(data, prevTotals),
+    prevHasActivity: hasActivity(prevTotals),
+  };
+}
+
+/** Diferență în puncte procentuale, formatată cu semn. */
+export function formatDeltaPp(curr: number | null, prev: number | null): string {
+  if (curr === null || prev === null) return "–";
+  const d = curr - prev;
+  const sign = d > 0 ? "+" : d < 0 ? "−" : "±";
+  return `${sign}${Math.abs(d).toLocaleString("ro-RO", { maximumFractionDigits: 1 })}pp`;
 }

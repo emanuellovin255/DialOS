@@ -87,3 +87,15 @@ export function weeksInMonth(anchor: Date): Date[] {
 export function monthsInQuarter(anchor: Date): Date[] {
   return eachMonthOfInterval({ start: startOfQuarter(anchor), end: endOfQuarter(anchor) });
 }
+
+/** Intersecția [start,end] cu [min,max]. Null dacă nu se suprapun. */
+export function clampRange(
+  start: Date,
+  end: Date,
+  min: Date,
+  max: Date
+): { start: Date; end: Date } | null {
+  const s = start < min ? min : start;
+  const e = end > max ? max : end;
+  return s > e ? null : { start: s, end: e };
+}
